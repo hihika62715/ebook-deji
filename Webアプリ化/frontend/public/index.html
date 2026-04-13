@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>電子書籍+漫画 自動生成</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- ヘッダー -->
+    <header class="header">
+      <h1>📚 電子書籍+漫画 自動生成</h1>
+      <p>テーマを入力するだけで、原稿25,000字＋挿絵＋漫画を自動生成します</p>
+    </header>
+
+    <!-- APIキー設定パネル -->
+    <section class="card" id="api-keys-section">
+      <h2>🔑 APIキー設定 <span class="badge">初回のみ</span></h2>
+      <p class="hint">キーはブラウザ内にのみ保存されます。サーバーには送信・保存されません。</p>
+
+      <div class="form-group">
+        <label>Anthropic APIキー <span class="required">必須</span></label>
+        <div class="key-input-row">
+          <input type="password" id="anthropic-key" placeholder="sk-ant-..." autocomplete="off">
+          <button class="btn-icon" onclick="toggleVisibility('anthropic-key')">👁</button>
+        </div>
+        <a href="https://console.anthropic.com/" target="_blank" class="get-key-link">→ キーを取得する</a>
+      </div>
+
+      <div class="form-group">
+        <label>Gemini APIキー <span class="required">必須</span></label>
+        <div class="key-input-row">
+          <input type="password" id="gemini-key" placeholder="AIzaSy..." autocomplete="off">
+          <button class="btn-icon" onclick="toggleVisibility('gemini-key')">👁</button>
+        </div>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" class="get-key-link">→ キーを取得する（無料）</a>
+      </div>
+
+      <div class="form-group">
+        <label>Tavily APIキー <span class="optional">任意（リサーチ用）</span></label>
+        <div class="key-input-row">
+          <input type="password" id="tavily-key" placeholder="tvly-..." autocomplete="off">
+          <button class="btn-icon" onclick="toggleVisibility('tavily-key')">👁</button>
+        </div>
+        <a href="https://tavily.com/" target="_blank" class="get-key-link">→ キーを取得する（無料枠あり）</a>
+      </div>
+
+      <button class="btn-primary" onclick="saveKeys()">💾 キーを保存して続ける</button>
+      <div id="key-saved-msg" class="success-msg" style="display:none">✅ キーを保存しました</div>
+    </section>
+
+    <!-- 生成設定パネル -->
+    <section class="card" id="generate-section">
+      <h2>⚙️ 生成設定</h2>
+
+      <div class="form-group">
+        <label>テーマ（書籍タイトル案）<span class="required">必須</span></label>
+        <input type="text" id="theme" placeholder="例: AI会社の作り方" maxlength="100">
+      </div>
+
+      <div class="form-group">
+        <label>サブタイトル <span class="optional">任意</span></label>
+        <input type="text" id="subtitle" placeholder="例: 資金ゼロ・知識ゼロから始める戦略">
+      </div>
+
+      <div class="form-group">
+        <label>想定読者 <span class="optional">任意</span></label>
+        <input type="text" id="target-reader" placeholder="例: 副業・起業に興味があるビジネスパーソン">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>漫画カラーモード</label>
+          <select id="color-mode">
+            <option value="full">🎨 フルカラー</option>
+            <option value="mono">⬛ 白黒（モノクロ）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>1章あたりの漫画ページ数</label>
+          <select id="manga-pages">
+            <option value="3">3ページ（合計15ページ）</option>
+            <option value="4" selected>4ページ（合計20ページ）</option>
+            <option value="5">5ページ（合計25ページ）</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- コスト概算 -->
+      <div class="cost-estimate" id="cost-estimate">
+        <h3>💰 生成コスト概算（あなたのAPIに課金）</h3>
+        <div class="cost-grid">
+          <div class="cost-item">
+            <span class="cost-label">Gemini API（画像生成）</span>
+            <span class="cost-value" id="cost-gemini">43枚 × 20円 = 860円</span>
+          </div>
+          <div class="cost-item">
+            <span class="cost-label">Claude API（原稿・シナリオ）</span>
+            <span class="cost-value">約145円</span>
+          </div>
+          <div class="cost-item">
+            <span class="cost-label">Tavily API（リサーチ）</span>
+            <span class="cost-value">約8円</span>
+          </div>
+          <div class="cost-total">
+            <span>合計目安</span>
+            <span id="cost-total-value">約1,013円 / 冊</span>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-generate" onclick="startGeneration()" id="generate-btn">
+        🚀 生成開始（約15〜25分）
+      </button>
+    </section>
+
+    <!-- 進捗パネル -->
+    <section class="card" id="progress-section" style="display:none">
+      <h2>⏳ 生成中...</h2>
+
+      <div class="progress-bar-container">
+        <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+      </div>
+      <div class="progress-info">
+        <span id="progress-phase">開始中...</span>
+        <span id="progress-percent">0%</span>
+      </div>
+
+      <div class="phase-list" id="phase-list">
+        <div class="phase-item" data-phase="research">🔍 Phase 2: リサーチ</div>
+        <div class="phase-item" data-phase="manuscript">✍️ Phase 4: 原稿執筆（25,000字）</div>
+        <div class="phase-item" data-phase="prompts">🖼️ Phase 5: 挿絵プロンプト生成</div>
+        <div class="phase-item" data-phase="illustrations">🎨 Phase 5b: 挿絵生成（〜23枚）</div>
+        <div class="phase-item" data-phase="story">📖 Phase 7a-b: 漫画シナリオ生成</div>
+        <div class="phase-item" data-phase="csv">📋 Phase 7d: コマ割り設計</div>
+        <div class="phase-item" data-phase="manga">🎭 Phase 7e: 漫画ページ生成（〜20枚）</div>
+        <div class="phase-item" data-phase="docx">📄 Phase 8: DOCX生成</div>
+      </div>
+
+      <div id="progress-message" class="progress-message"></div>
+    </section>
+
+    <!-- 完了パネル -->
+    <section class="card" id="done-section" style="display:none">
+      <h2>🎉 生成完了！</h2>
+      <p>電子書籍（原稿＋挿絵＋漫画）の生成が完了しました。</p>
+      <a id="download-link" class="btn-download" href="#" download>
+        📥 DOCXをダウンロード
+      </a>
+      <button class="btn-secondary" onclick="resetApp()">🔄 別のテーマで生成する</button>
+    </section>
+
+    <!-- エラーパネル -->
+    <section class="card error-card" id="error-section" style="display:none">
+      <h2>❌ エラーが発生しました</h2>
+      <pre id="error-message"></pre>
+      <button class="btn-secondary" onclick="resetApp()">🔄 やり直す</button>
+    </section>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
